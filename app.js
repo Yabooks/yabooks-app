@@ -148,6 +148,11 @@ class YabooksApp
 
     }
 
+    async askYaCob(model = "gpt-4o-mini", messages = [], files = [])
+    {
+        // TODO
+    }
+
     debug()
     {
         log("DEBUG", arguments);

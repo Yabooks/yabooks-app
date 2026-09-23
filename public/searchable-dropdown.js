@@ -59,14 +59,23 @@ const SearchableDropdown = (
 
     setup(props, { emit })
     {
-        const searchQuery = ref("");
-        searchQuery.value = props.selected ?? "";
+        const value = props.value, label = props.label;
 
-        const isOpen = ref(false), value = props.value, label = props.label;
+        // Resolve the initial display text against the already-known options, instead of
+        // showing the raw selected value (e.g. an id) until some later prop change happens
+        // to trigger one of the watchers below.
+        const resolveLabel = (selected) =>
+        {
+            const match = props.options.find(option => option[value] == selected);
+            return match ? match[label] : (selected ?? "");
+        };
+
+        const searchQuery = ref(resolveLabel(props.selected));
+        const isOpen = ref(false);
 
         const filteredOptions = computed(_ => {
             return props.options.filter(option => {
-                return (option[label] || "").toLowerCase().includes(searchQuery.value.toLowerCase());
+                return (option[label] || "").toLowerCase().includes((searchQuery.value || "").toLowerCase());
             });
         });
 
@@ -79,6 +88,9 @@ const SearchableDropdown = (
 
         watch(toRefs(props).selected, selected => // when model changes
         {
+            if(selected === null || selected === undefined || selected === "")
+                searchQuery.value = ""; // model was cleared, don't keep showing the old label
+
             for(let option of props.options)
                 if(option[value] == selected)
                     searchQuery.value = option[label];
@@ -90,13 +102,17 @@ const SearchableDropdown = (
                 emit("emptied");
 
             else if(props.autoSelectFirstMatch)
-                for(let option of props.options)
-                    if(option[label].substring(0, searchQuery.value.length) == searchQuery.value)
-                    {
-                        searchQuery.value = option[label];
-                        emit("update:selected", option[value]);
-                        emit("change");
-                    }
+            {
+                const query = searchQuery.value.toLowerCase();
+                const match = props.options.find(option => (option[label] || "").toLowerCase().startsWith(query));
+
+                if(match && match[value] != props.selected)
+                {
+                    searchQuery.value = match[label];
+                    emit("update:selected", match[value]);
+                    emit("change");
+                }
+            }
 
             setTimeout(_ =>
                 isOpen.value = false,
