@@ -2,12 +2,13 @@ const axios = require("axios"), SqlString = require("sqlstring-sqlite"), jwt = r
 
 class YabooksApp
 {
-    constructor(baseUrl, appDetails, appSessionToken = null, userSessionToken = null)
+    constructor(baseUrl, appDetails, appSessionToken = null, userSessionToken = null, tunnel = null)
     {
         this.baseUrl = baseUrl;
         this.appDetails = appDetails;
         this.appSessionToken = appSessionToken;
         this.userSessionToken = userSessionToken;
+        this.tunnel = tunnel; // only set if core is accessed through a reverse tunnel
     }
 
     getAppId()
@@ -86,7 +87,7 @@ class YabooksApp
 
     asUser(userSessionToken)
     {
-        return new YabooksApp(this.baseUrl, this.appDetails, this.appSessionToken, userSessionToken);
+        return new YabooksApp(this.baseUrl, this.appDetails, this.appSessionToken, userSessionToken, this.tunnel);
     }
 
     async coreRequest(httpMethod, url, data, config = {})
@@ -107,7 +108,7 @@ class YabooksApp
         config.headers.authorization = `Bearer ${this.userSessionToken || this.appSessionToken}`;
 
         // send http request to core and return response
-        return await axios({ method: httpMethod, url, data, ...config });
+        return await axios({ method: httpMethod, url, data, ...config, ...this.tunnel?.route(url) });
     }
 
     async get(url, config)

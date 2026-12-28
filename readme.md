@@ -46,6 +46,35 @@ YabooksCore.configureWebAppAsDiscoverableApp(expressApp, appDetails, function(li
 });
 ```
 
+Throw an error within the function to reject a connection, e.g. if the license key is unknown.
+
+### cores that are not reachable from the internet
+**The tunnel and `connectToDiscoverableApp` are currently deactivated** (see `TUNNEL_ENABLED` in `index.js`), as the discovery endpoint is not authenticated yet.
+Until then, the core must be reachable from the web app via its base URL; otherwise, the connection attempt fails with status 500. The following describes the behavior once activated.
+
+If the web app cannot access the core at its base URL, the core is asked to open a tunnel (a websocket to `/.well-known/yabooks-core-tunnel`).
+The `core` object then sends its requests through that tunnel; there is nothing to change in the app. Please note:
+- A reverse proxy in front of the web app must support websockets.
+- If the web app runs in multiple processes, both requests of a core must reach the same process (sticky sessions), and the `core` object only works in that process.
+- After a reconnect, use the new `core` object. Requests of the old one fail, as its tunnel is closed.
+- Only the core is accessible through the tunnel, not other apps (`core.app()`) running next to it.
+
+### connecting a core to a web app
+This is the counterpart, which runs on the core's side. It reconnects automatically until `close()` is called.
+
+```js
+let connection = YabooksCore.connectToDiscoverableApp({
+    appUrl: "https://app.example.com", // use https, as the app's secret is transmitted
+    baseUrl: "https://yabooks.local", // where users access the core
+    localUrl: "http://localhost:8080", // where the core is accessible from this process (defaults to baseUrl)
+    appId, secret, licenseKey,
+    forceTunnel: false // set to true to skip the attempt to access the core directly
+});
+
+connection.on("connect", ({ tunnel }) => console.log("connected", tunnel ? "through a tunnel" : "directly"));
+connection.on("disconnect", (error) => console.warn(error.message)); // retries on its own
+```
+
 # communication with Yabooks core
 Once the app is registered and the connection to the core is established, the `core` object can be used to communicate with the core.
 
