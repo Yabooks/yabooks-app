@@ -148,6 +148,37 @@ class YabooksApp
 
     }
 
+    /**
+     * Enqueues a job, which core hands over to an app listening to event "queue.<queueName>".
+     * @param {string} queueName
+     * @param {number} [priority] jobs with a higher priority are dispatched first (core defaults to 5)
+     * @param {...any} data stored as the job's payload (always an array of the passed arguments)
+     * @returns {Promise<object>} the stored queue job
+     */
+    async enqueueJob(queueName, priority, ...data)
+    {
+        let url = `/api/v1/enqueue/${encodeURIComponent(queueName)}/job`;
+
+        if(priority !== undefined && priority !== null)
+            url += `?priority=${encodeURIComponent(priority)}`;
+
+        let job = await this.post(url, JSON.stringify(data), { headers: { "content-type": "application/json" } });
+        return job.data;
+    }
+
+    /**
+     * Reports the outcome of a job this app accepted. A temporary error re-adds the job to the back of its queue.
+     * @param {string} jobId
+     * @param {"success"|"temporary_error"|"permanent_error"} outcome
+     * @param {string} [message]
+     * @param {any} [result] arbitrary JSON data stored with the report
+     */
+    async reportJobResult(jobId, outcome, message, result)
+    {
+        let response = await this.post(`/api/v1/jobs/${encodeURIComponent(jobId)}/result`, { outcome, message, result });
+        return response.data;
+    }
+
     async askYaCob(model = "gpt-4o-mini", messages = [], files = [])
     {
         // TODO

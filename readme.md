@@ -55,6 +55,34 @@ let identities = await core.get("/api/v1/identities");
 
 // perform SQL statements on a SQLite document
 await core.sql("507f1f77bcf86cd799439011", "insert into foo (bar) values (?)", [ "ACME, Inc." ]);
+
+// enqueue a job for apps listening to event "queue.send-mail" (payload is the array of all further arguments)
+let job = await core.enqueueJob("send-mail", 5, "office@example.com", { subject: "Hello" });
+```
+
+## processing queued jobs
+To process jobs of a queue, register a webhook for event `queue.<queue name>` and report the outcome back to the core.
+Respond with a 2xx status to accept a job; any other response makes the core try the next app listening to that queue.
+
+```js
+let core = await YabooksCore.registerApp({
+    // ...
+    webhooks: [ { event: "queue.send-mail", url: "http://localhost:8080/jobs/send-mail" } ]
+});
+
+expressApp.post("/jobs/send-mail", express.json(), async (req, res) => {
+    res.status(202).send(); // accept job
+    let [ recipient, mail ] = req.body.payload;
+
+    try {
+        await sendMail(recipient, mail);
+        await core.reportJobResult(req.body.job._id, "success");
+    }
+    catch(x) {
+        // "temporary_error" re-adds the job to the back of the queue, "permanent_error" marks it as failed
+        await core.reportJobResult(req.body.job._id, "temporary_error", x.message);
+    }
+});
 ```
 
 ## communication in a user's context
