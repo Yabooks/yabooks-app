@@ -71,6 +71,10 @@ let core = await YabooksCore.registerApp({
 });
 
 expressApp.post("/jobs/send-mail", express.json(), async (req, res) => {
+    // make sure that the job was really sent by the core
+    if(await core.verifyAppToken(req) !== "yabooks-core")
+        return res.status(401).send();
+
     res.status(202).send(); // accept job
     let [ recipient, mail ] = req.body.payload;
 
@@ -114,10 +118,13 @@ To verify which app an incoming API call comes from:
 
 ```js
 expressApp.get("/api/endpoint", async (req, res) => {
-    let authenticated = await core.verifyAppToken(req);
+    let senderAppId = await core.verifyAppToken(req);
 
-    if(authenticated)
-        res.send(`Welcome, ${authenticated}!`);
+    if(senderAppId)
+        res.send(`Welcome, ${senderAppId}!`);
     else res.status(401).send("Sorry!");
 });
 ```
+
+`verifyAppToken` returns the ID of the app that sent the request, `"yabooks-core"` if it was sent by the core itself (e.g. webhooks), or `false` if the token is missing or invalid.
+A valid token only proves who is calling. If an endpoint is meant for certain apps only, compare the returned ID as well.

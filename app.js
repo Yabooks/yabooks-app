@@ -1,4 +1,4 @@
-const axios = require("axios"), SqlString = require("sqlstring-sqlite"), log = require("./logger.js");
+const axios = require("axios"), SqlString = require("sqlstring-sqlite"), jwt = require("jsonwebtoken"), log = require("./logger.js");
 
 class YabooksApp
 {
@@ -29,15 +29,30 @@ class YabooksApp
         return new YabooksApp(appBaseUrl, appDetails, appAccessToken);
     }
 
-    async verifyAppToken(token) // verify if a request from another app is authenticated
+    /**
+     * Verifies if a request from another app (or a webhook call from core) is authenticated.
+     * @param {object|string} token express request or bearer token
+     * @returns {Promise<string|false>} id of the app that sent the request ("yabooks-core" for core itself), or false
+     */
+    async verifyAppToken(token)
     {
         try
         {
             if(token.headers?.authorization) // extract token from a express request
                 token = token.headers.authorization.substring("Bearer ".length);
 
-            let payload = await this.get(`/api/v1/apps/${this.getAppId()}/verify-token/${token}`); // FIXME might use bundle id instead
-            return payload.data.aud || true;
+            // only accept well-formed JWTs, as anything else (e.g. "..") could redirect the request to another core endpoint
+            if(typeof token !== "string" || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))
+                return false;
+
+            // read the id of the app that claims to have sent the request (not trustworthy until verified by core)
+            let sender = jwt.decode(token)?.sub;
+            if(typeof sender !== "string" || !/^[\w-]+$/.test(sender))
+                return false;
+
+            // let core verify signature, expiry, sender and that the token was issued for this app
+            let payload = await this.get(`/api/v1/apps/${sender}/verify-token/${token}`);
+            return payload.data?.sub === sender ? sender : false;
         }
         catch(x)
         {
